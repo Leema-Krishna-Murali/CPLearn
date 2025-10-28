@@ -150,7 +150,19 @@ def parse_cfg(cfg: omegaconf.DictConfig):
 
     # adjust lr according to batch size
     cfg.num_nodes = omegaconf_select(cfg, "num_nodes", 1)
-    scale_factor = cfg.optimizer.batch_size * len(cfg.devices) * cfg.num_nodes / 256
+    # devices can be a list of device indices (e.g., [0,1]) or an int on CPU
+    raw_devices = omegaconf_select(cfg, "devices", None)
+    if isinstance(raw_devices, int):
+        devices_count = raw_devices
+    elif isinstance(raw_devices, (list, tuple)):
+        devices_count = len(raw_devices)
+    else:
+        # Fallback to a single device when undefined or unexpected type
+        try:
+            devices_count = int(raw_devices) if raw_devices is not None else 1
+        except (TypeError, ValueError):
+            devices_count = 1
+    scale_factor = cfg.optimizer.batch_size * devices_count * cfg.num_nodes / 256
     cfg.optimizer.lr = cfg.optimizer.lr * scale_factor
     if cfg.data.val_path is not None:
         assert not OmegaConf.is_missing(cfg, "optimizer.classifier_lr")
